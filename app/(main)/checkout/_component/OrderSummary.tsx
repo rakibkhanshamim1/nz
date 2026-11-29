@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function OrderSummary() {
   return (
     <aside className="lg:sticky lg:top-24 card p-5 sm:p-6">
@@ -85,13 +87,13 @@ export default function OrderSummary() {
             />
             <span>
               আমি{" "}
-              <a href="#" className="underline text-ink">
+              <Link href="/terms-and-conditions" className="underline text-ink">
                 শর্তাবলী
-              </a>{" "}
+              </Link>{" "}
               ও{" "}
-              <a href="#" className="underline text-ink">
+              <Link href="/return-policy" className="underline text-ink">
                 রিটার্ন পলিসি
-              </a>{" "}
+              </Link>{" "}
               পড়েছি ও সম্মত।
             </span>
           </label>

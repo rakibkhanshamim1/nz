@@ -124,8 +124,8 @@ export async function POST(
 
   // Validate required fields
   if (!gateway) return NextResponse.json({ error: "পেমেন্ট মাধ্যম নির্বাচন করুন" }, { status: 400 });
-  if (!transactionId) return NextResponse.json({ error: "ট্রানজেকশন আইডি প্রয়োজন" }, { status: 400 });
-  if (transactionId.length < 6 || transactionId.length > 30) {
+  // Transaction ID is optional: customers only give their sender number (and optionally a screenshot)
+  if (transactionId && (transactionId.length < 6 || transactionId.length > 30)) {
     return NextResponse.json({ error: "ট্রানজেকশন আইডি ৬–৩০ অক্ষরের হতে হবে" }, { status: 400 });
   }
   if (!senderAccount) return NextResponse.json({ error: "প্রেরকের নম্বর প্রয়োজন" }, { status: 400 });
@@ -192,12 +192,13 @@ export async function POST(
 
     const $set: Record<string, unknown> = {
       "payment.gateway": gateway,
-      "payment.transactionId": transactionId,
       "payment.senderAccount": senderAccount,
       "payment.submittedAt": new Date(),
       "payment.status": "processing",
       "payment.rejectionReason": undefined,
     };
+
+    if (transactionId) $set["payment.transactionId"] = transactionId;
 
     if (screenshotUrl) {
       $set["payment.screenshotUrl"] = screenshotUrl;
@@ -208,7 +209,7 @@ export async function POST(
       _id: new mongoose.Types.ObjectId(),
       type: "payment_submitted",
       title: "পেমেন্ট তথ্য জমা দেওয়া হয়েছে",
-      description: `${paymentMethod.name} এর মাধ্যমে পেমেন্ট জমা দেওয়া হয়েছে। TrxID: ${transactionId}${screenshotUrl ? " (স্ক্রিনশট সংযুক্ত)" : ""}`,
+      description: `${paymentMethod.name} এর মাধ্যমে পেমেন্ট জমা দেওয়া হয়েছে। প্রেরক: ${senderAccount}${transactionId ? `, TrxID: ${transactionId}` : ""}${screenshotUrl ? " (স্ক্রিনশট সংযুক্ত)" : ""}`,
       performedByRole: "customer",
       isInternal: false,
       createdAt: new Date(),

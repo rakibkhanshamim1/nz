@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 
 export interface PaymentMethodInfo {
   id: string;
@@ -71,7 +71,6 @@ export default function PaymentClient({
       paymentMethods.length === 1 ? paymentMethods[0] : null,
     );
   const [copied, setCopied] = useState<"number" | "amount" | null>(null);
-  const [trxId, setTrxId] = useState("");
   const [senderAccount, setSenderAccount] = useState("");
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -137,11 +136,6 @@ export default function PaymentClient({
   const validate = () => {
     const errors: Record<string, string> = {};
     if (!selectedMethod) errors.method = "পেমেন্ট মাধ্যম নির্বাচন করুন";
-    if (!trxId.trim()) {
-      errors.trxId = "ট্রানজেকশন আইডি প্রয়োজন";
-    } else if (trxId.trim().length < 6 || trxId.trim().length > 30) {
-      errors.trxId = "ট্রানজেকশন আইডি ৬–৩০ অক্ষরের হতে হবে";
-    }
     if (!senderAccount.trim()) {
       errors.senderAccount = "প্রেরকের নম্বর প্রয়োজন";
     } else if (
@@ -164,7 +158,6 @@ export default function PaymentClient({
     try {
       const fd = new FormData();
       fd.append("gateway", selectedMethod!.id);
-      fd.append("transactionId", trxId.trim());
       fd.append("senderAccount", senderAccount.trim());
       if (screenshot) fd.append("screenshot", screenshot, screenshot.name);
 
@@ -187,6 +180,11 @@ export default function PaymentClient({
       setSubmitState("error");
     }
   };
+
+  // The form is long, so bring the success message into view instead of leaving the user scrolled down
+  useEffect(() => {
+    if (submitState === "success") window.scrollTo({ top: 0, behavior: "instant" });
+  }, [submitState]);
 
   // ── Success State ────────────────────────────────────────────────────────────
   if (submitState === "success") {
@@ -221,6 +219,16 @@ export default function PaymentClient({
           কনফার্মেশন পাবেন।
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <Link
+            href={`/invoice/${order.orderNumber}`}
+            target="_blank"
+            className="inline-flex h-12 items-center justify-center gap-2 px-8 rounded-full bg-[var(--ink)] text-[var(--bg)] font-semibold hover:opacity-90 transition-opacity sm:order-last"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 16l-4-4h3V4h2v8h3l-4 4zM4 18h16v2H4z" />
+            </svg>
+            ইনভয়েস ডাউনলোড করুন
+          </Link>
           <Link
             href="/"
             className="inline-flex h-12 items-center justify-center px-8 rounded-full border border-[var(--line)] font-semibold hover:bg-[var(--soft)] transition-colors"
@@ -295,6 +303,16 @@ export default function PaymentClient({
         )}
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
           <Link
+            href={`/invoice/${order.orderNumber}`}
+            target="_blank"
+            className="inline-flex h-12 items-center justify-center gap-2 px-8 rounded-full bg-[var(--ink)] text-[var(--bg)] font-semibold hover:opacity-90 transition-opacity sm:order-last"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 16l-4-4h3V4h2v8h3l-4 4zM4 18h16v2H4z" />
+            </svg>
+            ইনভয়েস ডাউনলোড করুন
+          </Link>
+          <Link
             href="/"
             className="inline-flex h-12 items-center justify-center px-8 rounded-full border border-[var(--line)] font-semibold hover:bg-[var(--soft)] transition-colors"
           >
@@ -335,7 +353,7 @@ export default function PaymentClient({
         <p className="text-[var(--mute)] mt-2 text-[15px]">
           {order.paymentMethod === "cod"
             ? "অগ্রিম ডেলিভারি চার্জ মোবাইল ব্যাংকিং-এ পরিশোধ করুন।"
-            : "মোবাইল ব্যাংকিং-এ টাকা পাঠিয়ে ট্রানজেকশন আইডি দিন।"}
+            : "মোবাইল ব্যাংকিং-এ টাকা পাঠিয়ে যে নম্বর থেকে পাঠিয়েছেন তা দিন।"}
         </p>
         {order.paymentMethod === "cod" && (
           <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[var(--soft)] px-3 py-2 text-sm">
@@ -568,7 +586,7 @@ export default function PaymentClient({
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
-              <label className="block">
+              <label className="block sm:col-span-2">
                 <span className="lbl">যে নম্বর থেকে পাঠিয়েছেন *</span>
                 <input
                   className={`inp ${fieldErrors.senderAccount ? "border-red-400" : ""}`}
@@ -589,31 +607,6 @@ export default function PaymentClient({
                 {fieldErrors.senderAccount && (
                   <span className="text-xs text-red-600 mt-1 block">
                     {fieldErrors.senderAccount}
-                  </span>
-                )}
-              </label>
-
-              <label className="block">
-                <span className="lbl">ট্রানজেকশন আইডি (TrxID) *</span>
-                <input
-                  className={`inp font-mono ${fieldErrors.trxId ? "border-red-400" : ""}`}
-                  placeholder="যেমন: 9GH7K2L3MN"
-                  autoComplete="off"
-                  maxLength={30}
-                  spellCheck={false}
-                  value={trxId}
-                  onChange={(e) => {
-                    setTrxId(e.target.value);
-                    setFieldErrors((p) => {
-                      const n = { ...p };
-                      delete n.trxId;
-                      return n;
-                    });
-                  }}
-                />
-                {fieldErrors.trxId && (
-                  <span className="text-xs text-red-600 mt-1 block">
-                    {fieldErrors.trxId}
                   </span>
                 )}
               </label>

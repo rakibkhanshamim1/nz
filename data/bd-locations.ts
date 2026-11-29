@@ -162,6 +162,7 @@ export const upazilas: Upazila[] = [
   { id: 52, name_bn: "কালীগঞ্জ",       name_en: "Kaliganj",         district_id: 3 },
   { id: 53, name_bn: "কাপাসিয়া",      name_en: "Kapasia",          district_id: 3 },
   { id: 54, name_bn: "শ্রীপুর",        name_en: "Sreepur",          district_id: 3 },
+  { id: 529, name_bn: "টঙ্গী",         name_en: "Tongi",            district_id: 3 },
   // ── District 4: Gopalganj ─────────────────────────────────────────────────
   { id: 55, name_bn: "গোপালগঞ্জ সদর", name_en: "Gopalganj Sadar",  district_id: 4 },
   { id: 56, name_bn: "কাশিয়ানী",      name_en: "Kashiani",         district_id: 4 },

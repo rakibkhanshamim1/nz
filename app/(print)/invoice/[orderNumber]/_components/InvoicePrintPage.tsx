@@ -30,10 +30,13 @@ function fmt(n: number) {
   return "৳ " + Math.round(n).toLocaleString("en-US", { minimumFractionDigits: 2 });
 }
 
+// Fixed time zone so the server and the browser render the same text (otherwise React hydration fails)
+const TZ = "Asia/Dhaka";
+
 function fmtDate(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) +
-    " • " + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: TZ }) +
+    " • " + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 }
 
 function paymentLabel(p: { method: string; gateway: string }) {
@@ -42,40 +45,30 @@ function paymentLabel(p: { method: string; gateway: string }) {
   return p.method;
 }
 
-export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
-  useEffect(() => {
-    document.title = `Invoice ${data.orderNumber} – Neeshanz`;
-  }, [data.orderNumber]);
-
-  const addr = [data.customer.address, data.customer.upazila, data.customer.district, data.customer.division]
-    .filter(Boolean).join(", ");
-
-  const invoiceNo = "NZ-" + new Date(data.createdAt).toISOString().slice(0, 10).replace(/-/g, "") + "-" +
-    data.orderNumber.replace("NZ-", "").slice(-3).padStart(3, "0");
-
-  return (
-    <>
-      <style>{`
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #111; }
-        .page { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 10mm 12mm; }
+// Rendered with dangerouslySetInnerHTML: as plain <style> text React escapes ' and > on the server
+// but not in the browser, which causes a hydration mismatch.
+const INVOICE_CSS = `
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        /* !important: the site's body classes (bg-bg text-ink) follow the dark theme and would otherwise win */
+        html, body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5 !important; color: #111 !important; color-scheme: light; }
+        .page { background: #fff; color: #111; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 10mm 12mm; }
         .no-print { position: fixed; bottom: 24px; right: 24px; z-index: 100; display: flex; gap: 10px; }
         .btn-print { background: #111; color: #fff; border: none; padding: 12px 24px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap-6px; gap: 8px; }
         .btn-close { background: #fff; color: #111; border: 1px solid #ddd; padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
         @media print {
-          body { background: #fff; }
+          html, body { background: #fff !important; }
           .no-print { display: none !important; }
+          .page { width: 100%; min-height: 0; }
           .page { margin: 0; padding: 8mm 10mm; box-shadow: none; }
           @page { size: A4; margin: 0; }
         }
         /* Header */
         .header { display: flex; align-items: flex-start; justify-content: space-between; padding-bottom: 8px; border-bottom: 2px solid #111; margin-bottom: 10px; }
         .brand-block { display: flex; align-items: center; gap: 12px; }
-        .nz-logo { width: 52px; height: 52px; background: #111; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 900; font-size: 18px; letter-spacing: -1px; flex-shrink: 0; }
-        .brand-name { font-size: 26px; font-weight: 900; letter-spacing: -0.5px; }
-        .brand-sub { font-size: 11px; color: #555; margin-top: 2px; }
-        .divider-v { width: 1px; background: #ccc; height: 44px; margin: 0 12px; }
-        .tagline { font-size: 13px; font-weight: 700; font-style: italic; color: #111; text-align: right; border-bottom: 2px solid #111; padding-bottom: 4px; }
+        /* Mirrors the site header logo: soft tile + Bricolage wordmark + tracked subtitle */
+        .nz-logo { width: 48px; height: 48px; background: #f5f3f2; border-radius: 12px; display: grid; place-items: center; color: #111; font-family: var(--font-bricolage), "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 18px; flex-shrink: 0; }
+        .brand-name { font-family: var(--font-bricolage), "Bricolage Grotesque", sans-serif; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+        .brand-sub { font-size: 11px; letter-spacing: .28em; color: #737373; margin-top: 6px; line-height: 1; }
         /* Invoice title */
         .title-row { display: flex; align-items: flex-end; justify-content: space-between; margin: 10px 0 10px; }
         .invoice-title { font-size: 38px; font-weight: 900; letter-spacing: -1px; }
@@ -128,7 +121,49 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
         .qr-label { font-size: 9px; color: #777; }
         .help-content { display: flex; gap: 12px; align-items: flex-start; }
         .help-lines { flex: 1; }
-      `}</style>
+        .help-link { color: #111; text-decoration: none; }
+        .help-link:hover { text-decoration: underline; }
+        .qr-box img { display: block; width: 62px; height: 62px; image-rendering: pixelated; }
+        .table-wrap { width: 100%; }
+        /* ── Mobile / tablet screens (print keeps the A4 layout above) ── */
+        @media screen and (max-width: 820px) {
+          .page { width: 100%; max-width: 100%; min-height: 0; padding: 16px 14px 90px; }
+          .no-print { left: 12px; right: 12px; }
+          .no-print button { flex: 1; justify-content: center; padding: 12px 14px; }
+          .header { flex-direction: column; gap: 10px; }
+          .brand-name { font-size: 20px; }
+          .nz-logo { width: 42px; height: 42px; font-size: 16px; }
+          .title-row { flex-direction: column; align-items: stretch; gap: 12px; }
+          .invoice-title { font-size: 30px; }
+          .meta-box { min-width: 0; }
+          .info-row, .footer-row { grid-template-columns: 1fr; }
+          .info-key { min-width: 90px; }
+          .info-val { min-width: 0; overflow-wrap: anywhere; }
+          .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+          .table-wrap table { min-width: 460px; }
+          .totals-table { width: 100%; }
+          .perks { flex-wrap: wrap; }
+          .help-line { overflow-wrap: anywhere; }
+        }
+        @media screen and (max-width: 820px) {
+          .no-print { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+        }
+      `;
+
+export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
+  useEffect(() => {
+    document.title = `Invoice ${data.orderNumber} – Neeshanz`;
+  }, [data.orderNumber]);
+
+  const addr = [data.customer.address, data.customer.upazila, data.customer.district, data.customer.division]
+    .filter(Boolean).join(", ");
+
+  const invoiceNo = "NZ-" + new Date(data.createdAt).toISOString().slice(0, 10).replace(/-/g, "") + "-" +
+    data.orderNumber.replace("NZ-", "").slice(-3).padStart(3, "0");
+
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: INVOICE_CSS }} />
 
       {/* Print + Close buttons */}
       <div className="no-print">
@@ -144,16 +179,13 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
       <div className="page">
         {/* ── HEADER ── */}
         <div className="header">
+          {/* Same mark as the site header (app/(main)/components/Logo.tsx) */}
           <div className="brand-block">
             <div className="nz-logo">NZ</div>
-            <div className="divider-v" />
             <div>
-              <div className="brand-name">NeeshanZ</div>
-              <div className="brand-sub">Fashion &amp; Comfort — Next Level Tees</div>
+              <div className="brand-name">NEESHANZ</div>
+              <div className="brand-sub">NEXT LEVEL TEES</div>
             </div>
-          </div>
-          <div style={{ textAlign: "right" }}>
-            <div className="tagline">Wear Better. Feel Better.</div>
           </div>
         </div>
 
@@ -218,6 +250,7 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
         </div>
 
         {/* ── ITEMS TABLE ── */}
+        <div className="table-wrap">
         <table>
           <thead>
             <tr>
@@ -245,6 +278,7 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
             ))}
           </tbody>
         </table>
+        </div>
 
         {/* ── TOTALS ── */}
         <div className="totals">
@@ -301,10 +335,6 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
             <div className="help-sub">Feel free to contact us anytime.</div>
             <div className="help-content">
               <div className="help-lines">
-                <div className="help-line">
-                  <svg width="14" height="14" fill="none" stroke="#111" strokeWidth="2" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-                  {data.store.email}
-                </div>
                 {data.store.phone && (
                   <div className="help-line">
                     <svg width="14" height="14" fill="none" stroke="#111" strokeWidth="2" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 11a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 0h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 7.57a16 16 0 0 0 6 6l.95-.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.73 15"/></svg>
@@ -313,23 +343,16 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
                 )}
                 <div className="help-line">
                   <svg width="14" height="14" fill="none" stroke="#111" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                  {data.store.website}
+                  <a href={`https://${data.store.website}`} target="_blank" rel="noopener noreferrer" className="help-link">
+                    {data.store.website}
+                  </a>
                 </div>
               </div>
               <div className="help-right">
                 <div className="qr-box">
-                  <svg width="48" height="48" viewBox="0 0 48 48" fill="#111">
-                    <rect x="2" y="2" width="18" height="18" rx="2" fill="none" stroke="#111" strokeWidth="2"/>
-                    <rect x="6" y="6" width="10" height="10" rx="1"/>
-                    <rect x="28" y="2" width="18" height="18" rx="2" fill="none" stroke="#111" strokeWidth="2"/>
-                    <rect x="32" y="6" width="10" height="10" rx="1"/>
-                    <rect x="2" y="28" width="18" height="18" rx="2" fill="none" stroke="#111" strokeWidth="2"/>
-                    <rect x="6" y="32" width="10" height="10" rx="1"/>
-                    <rect x="28" y="28" width="4" height="4"/><rect x="34" y="28" width="4" height="4"/>
-                    <rect x="40" y="28" width="6" height="4"/><rect x="28" y="34" width="4" height="4"/>
-                    <rect x="34" y="34" width="4" height="4"/><rect x="40" y="34" width="6" height="4"/>
-                    <rect x="28" y="40" width="4" height="6"/><rect x="34" y="40" width="12" height="6"/>
-                  </svg>
+                  {/* Plain <img>: a tiny static QR needs no optimizer, and it must load reliably for print */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/help-qr.png" alt="QR code for NeeshanZ support" width={70} height={70} />
                 </div>
                 <div className="qr-label">Scan for Support</div>
               </div>

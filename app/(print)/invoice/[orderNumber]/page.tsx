@@ -72,7 +72,7 @@ export default async function InvoicePage({ params }: Props) {
       email:        store.supportEmail || "support@neeshanz.com",
       phone:        store.supportPhone || "",
       address:      store.address || "Dhaka, Bangladesh",
-      website:      "www.neeshanz.com",
+      website:      "neeshanz.com/contact",
     },
   };
 

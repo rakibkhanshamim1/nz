@@ -42,16 +42,9 @@ const nextConfig = {
         source: "/api/:path*",
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
-      // Cache static assets aggressively
-      {
-        source: "/_next/static/(.*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
-          },
-        ],
-      },
+      // No Cache-Control rule for /_next/static here: in production Next.js already serves those
+      // (content-hashed) files as immutable, and in dev the file names never change, so forcing
+      // "immutable" made browsers keep running stale code after every edit.
     ];
   },
 };

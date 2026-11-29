@@ -184,7 +184,7 @@ export default function TrackResult({ order }: Props) {
               ইনভয়েস ডাউনলোড করুন
             </Link>
             <Link
-              href="/"
+              href="/contact"
               className="min-h-12 px-4 py-3 rounded-2xl border border-line font-semibold text-center hover:bg-soft flex items-center justify-center transition-colors"
             >
               এই অর্ডার নিয়ে সাহায্য নিন

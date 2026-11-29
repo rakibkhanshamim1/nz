@@ -91,27 +91,33 @@ function trackLink(orderNumber: string) {
   return `${process.env.NEXT_PUBLIC_SITE_URL}/track-order?orderId=${encodeURIComponent(orderNumber)}`;
 }
 
+function invoiceLink(orderNumber: string) {
+  return `${process.env.NEXT_PUBLIC_SITE_URL}/invoice/${encodeURIComponent(orderNumber)}`;
+}
+
+const INVOICE_LABEL = "ইনভয়েস ডাউনলোড করুন:";
+
 const STATUS_MESSAGES: Record<string, (name: string, orderNumber: string) => string> = {
   confirmed: (name, num) =>
-    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} কনফার্ম হয়েছে! 🎉\nআমরা শীঘ্রই আপনার পণ্য প্রস্তুত করা শুরু করব।\n\nঅর্ডার ট্র্যাক করুন:\n${trackLink(num)}\n\nআরও কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
+    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} কনফার্ম হয়েছে! 🎉\nআমরা শীঘ্রই আপনার পণ্য প্রস্তুত করা শুরু করব।\n\nঅর্ডার ট্র্যাক করুন:\n${trackLink(num)}\n\n${INVOICE_LABEL}\n${invoiceLink(num)}\n\nআরও কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
 
   processing: (name, num) =>
-    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} প্রসেসিং শুরু হয়েছে! 📦\nআমাদের টিম আপনার পণ্যটি প্যাকেজিং করছে।\n\nঅর্ডার ট্র্যাক করুন:\n${trackLink(num)}\n\nআরও কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
+    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} প্রসেসিং শুরু হয়েছে! 📦\nআমাদের টিম আপনার পণ্যটি প্যাকেজিং করছে।\n\nঅর্ডার ট্র্যাক করুন:\n${trackLink(num)}\n\n${INVOICE_LABEL}\n${invoiceLink(num)}\n\nআরও কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
 
   shipped: (name, num) =>
-    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} শিপমেন্ট হয়েছে! 🚚\nআপনার পণ্য কুরিয়ারের মাধ্যমে পাঠানো হয়েছে এবং শীঘ্রই পৌঁছাবে।\n\nঅর্ডার ট্র্যাক করুন:\n${trackLink(num)}\n\nআরও কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
+    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} শিপমেন্ট হয়েছে! 🚚\nআপনার পণ্য কুরিয়ারের মাধ্যমে পাঠানো হয়েছে এবং শীঘ্রই পৌঁছাবে।\n\nঅর্ডার ট্র্যাক করুন:\n${trackLink(num)}\n\n${INVOICE_LABEL}\n${invoiceLink(num)}\n\nআরও কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
 
   delivered: (name, num) =>
-    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} ডেলিভারি সম্পন্ন হয়েছে! ✅\nআশা করি আপনি আমাদের পণ্য পছন্দ করেছেন।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\nআবার কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ আপনার বিশ্বাস ও ভালোবাসার জন্য ❤️\n— Neeshanz`,
+    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} ডেলিভারি সম্পন্ন হয়েছে! ✅\nআশা করি আপনি আমাদের পণ্য পছন্দ করেছেন।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\n${INVOICE_LABEL}\n${invoiceLink(num)}\n\nআবার কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ আপনার বিশ্বাস ও ভালোবাসার জন্য ❤️\n— Neeshanz`,
 
   cancelled: (name, num) =>
-    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} বাতিল করা হয়েছে।\nকোনো সমস্যা হলে আমাদের সাথে যোগাযোগ করুন।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\nযোগাযোগ করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}/contact\n\nধন্যবাদ — Neeshanz`,
+    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} বাতিল করা হয়েছে।\nকোনো সমস্যা হলে আমাদের সাথে যোগাযোগ করুন।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\n${INVOICE_LABEL}\n${invoiceLink(num)}\n\nযোগাযোগ করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}/contact\n\nধন্যবাদ — Neeshanz`,
 
   returned: (name, num) =>
-    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} রিটার্ন প্রক্রিয়া শুরু হয়েছে।\nআমাদের টিম আপনার সাথে শীঘ্রই যোগাযোগ করবে।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\nযোগাযোগ করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}/contact\n\nধন্যবাদ — Neeshanz`,
+    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} রিটার্ন প্রক্রিয়া শুরু হয়েছে।\nআমাদের টিম আপনার সাথে শীঘ্রই যোগাযোগ করবে।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\n${INVOICE_LABEL}\n${invoiceLink(num)}\n\nযোগাযোগ করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}/contact\n\nধন্যবাদ — Neeshanz`,
 
   refunded: (name, num) =>
-    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} রিফান্ড সম্পন্ন হয়েছে। 💸\nরিফান্ড আপনার পেমেন্ট পদ্ধতিতে পৌঁছাতে ৩-৭ কার্যদিবস লাগতে পারে।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\nআবার কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
+    `প্রিয় ${name},\n\nআপনার অর্ডার ${num} রিফান্ড সম্পন্ন হয়েছে। 💸\nরিফান্ড আপনার পেমেন্ট পদ্ধতিতে পৌঁছাতে ৩-৭ কার্যদিবস লাগতে পারে।\n\nঅর্ডার দেখুন:\n${trackLink(num)}\n\n${INVOICE_LABEL}\n${invoiceLink(num)}\n\nআবার কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}\n\nধন্যবাদ — Neeshanz`,
 };
 
 export async function sendRawMessage(phone: string, message: string): Promise<void> {
@@ -155,6 +161,8 @@ export async function sendOrderConfirmation(
     paymentLine,
     "",
     `অর্ডার ট্র্যাক করুন:\n${trackLink(orderNumber)}`,
+    "",
+    `${INVOICE_LABEL}\n${invoiceLink(orderNumber)}`,
     "",
     `আরও কেনাকাটা করুন:\n${process.env.NEXT_PUBLIC_SITE_URL}`,
     "",
