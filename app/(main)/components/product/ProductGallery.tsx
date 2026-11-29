@@ -46,6 +46,7 @@ export default function ProductGallery({ name, images, discount, isNew }: Produc
               alt={i === active ? (selectedColor ? `${name} — ${selectedColor.name}` : name) : ""}
               fill
               priority={i === 0}
+              quality={90}
               sizes="100vw"
               className="object-cover"
               skeletonClassName="bg-soft"
@@ -138,6 +139,7 @@ export default function ProductGallery({ name, images, discount, isNew }: Produc
               alt={selectedColor ? `${name} — ${selectedColor.name}` : name}
               fill
               priority
+              quality={90}
               sizes="560px"
               className="object-cover"
               skeletonClassName="bg-soft"

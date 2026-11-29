@@ -54,6 +54,7 @@ export default function HeroSliderImage({
                 alt={isActive ? img.alt : ""}
                 fill
                 priority={i === 0}
+                quality={90}
                 sizes="(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw"
                 className="object-cover"
                 skeletonClassName="bg-soft"

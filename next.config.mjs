@@ -4,8 +4,8 @@ const nextConfig = {
     // Product images are uploaded to this server and served from /uploads/... (same origin),
     // so no remote image hosts are needed. Add one here only if you start using an external CDN.
     remotePatterns: [],
-    // Serve modern formats (avif → webp → original) when the browser supports them
-    formats: ["image/avif", "image/webp"],
+    // WebP only: AVIF at Next's default quality visibly blurs fine detail (fabric, text on products)
+    formats: ["image/webp"],
     // Reasonable device sizes covering the product image breakpoints
     deviceSizes: [390, 640, 768, 1024, 1280, 1920],
     imageSizes: [180, 260, 300, 400, 560, 640],
