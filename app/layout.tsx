@@ -115,8 +115,8 @@ export const metadata: Metadata = {
     },
   },
   verification: {
-    // Add your verification codes here
-    // google: "your-google-verification-code",
+    // Google Search Console → renders <meta name="google-site-verification" content="..." />
+    google: "eypy0U4rXQ-igFtFGd7vJqyE1W05JANz6JSSLJj5mtQ",
     // yandex: "your-yandex-verification-code",
   },
 };
