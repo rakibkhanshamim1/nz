@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import CartProvider from "@/lib/CartProvider";
@@ -124,20 +125,20 @@ const websiteJsonLd = {
   "@graph": [
     {
       "@type": "WebSite",
-      "@id": "https://neeshanz.com",
+      "@id": "https://neeshanz.com/#website",
       name: "Neeshanz",
       alternateName: ["Neeshanz Fashion", "neeshanz.com", "neeshanz"],
       url: "https://neeshanz.com",
       description:
         "Discover premium T-shirts that blend modern style, comfort & confidence. Upgrade your everyday look with Neeshanz.",
       publisher: {
-        "@id": "https://neeshanz.com",
+        "@id": "https://neeshanz.com/#store",
       },
       inLanguage: ["en-BD", "bn-BD"],
     },
     {
       "@type": "OnlineStore",
-      "@id": "https://neeshanz.com",
+      "@id": "https://neeshanz.com/#store",
       name: "Neeshanz",
       alternateName: "Neeshanz Fashion",
       url: "https://neeshanz.com",
