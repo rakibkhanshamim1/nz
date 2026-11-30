@@ -4,6 +4,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 
 export const CONTENT_TABS = [
   { value: "announcement", label: "Announcement", icon: "M11 5.882V19.24a1.76 1.76 0 0 1-3.417.592l-2.147-6.15M18 13a3 3 0 1 0 0-6M5.436 13.683A4.001 4.001 0 0 0 17.5 11" },
+  { value: "events", label: "Events", icon: "M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8M2 8h20v4H2zM12 22V8M12 8H7.5a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8zM12 8h4.5a2.5 2.5 0 0 0 0-5C13 3 12 8 12 8z" },
   { value: "sale-banner", label: "Sale Banner", icon: "M9 14l-4-4 4-4M15 10l4 4-4 4M11 6l2 12" },
   { value: "newsletter", label: "Newsletter", icon: "M3 8l7.89 5.26a2 2 0 0 0 2.22 0L21 8M5 19h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2z" },
   { value: "delivery-exchange", label: "Delivery & Exchange", icon: "M3 7h11v8H3zM14 10h4l3 3v2h-7z" },

@@ -16,6 +16,32 @@ const nextConfig = {
       bodySizeLimit: "6mb",
     },
   },
+  // Public API of the mobile app: /api/products etc. The handlers live in app/api/app/.
+  // Paths are listed one by one so the website's own /api routes are never captured.
+  async rewrites() {
+    return [
+      "home",
+      "categories",
+      "products",
+      "products/:slug",
+      "locations",
+      "payment-methods",
+      "content/:page",
+      "checkout/quote",
+      "orders",
+      "orders/:orderNumber", // also covers orders/lookup and orders/track
+      "auth/otp",
+      "auth/verify",
+      "auth/google/exchange",
+      "auth/me",
+      "auth/addresses",
+      "auth/addresses/:id",
+    ].map((path) => ({
+      source: `/api/${path}`,
+      // /api/auth/google itself is the website's sign-in page, so the app's exchange has its own name
+      destination: `/api/app/${path === "auth/google/exchange" ? "auth/google" : path}`,
+    }));
+  },
   async headers() {
     const securityHeaders = [
       { key: "X-Content-Type-Options", value: "nosniff" },

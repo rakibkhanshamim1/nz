@@ -7,6 +7,8 @@ import type { FormErrors, FormPatch } from "./formTypes";
 
 interface Props {
   stock: string;
+  /** Sum of per-size stock when every size has a number; the stock box then shows it read-only */
+  sizeStockTotal: number | null;
   lowStockThreshold: number;
   errors: FormErrors;
   onChange: (patch: FormPatch) => void;
@@ -19,8 +21,9 @@ const LEVEL_TEXT = {
   ok: "In stock",
 } as const;
 
-export default function ProductInventory({ stock, lowStockThreshold, errors, onChange }: Props) {
-  const value = parseWhole(stock);
+export default function ProductInventory({ stock, sizeStockTotal, lowStockThreshold, errors, onChange }: Props) {
+  const perSize = sizeStockTotal !== null;
+  const value = perSize ? sizeStockTotal : parseWhole(stock);
   const level = Number.isNaN(value) ? null : stockLevel(value, lowStockThreshold);
 
   const step = (delta: number) => {
@@ -39,7 +42,7 @@ export default function ProductInventory({ stock, lowStockThreshold, errors, onC
         <label className="block">
           <span className="flbl">Stock Quantity *</span>
           <span className="flex gap-2">
-            <button type="button" className="btn-ghost !h-[52px] !px-4 shrink-0" aria-label="Decrease stock" onClick={() => step(-1)}>
+            <button type="button" className="btn-ghost !h-[52px] !px-4 shrink-0" aria-label="Decrease stock" disabled={perSize} onClick={() => step(-1)}>
               −
             </button>
             <input
@@ -47,17 +50,23 @@ export default function ProductInventory({ stock, lowStockThreshold, errors, onC
               inputMode="numeric"
               className={`inp text-center font-display font-bold text-lg ${errors.stock ? "err" : ""}`}
               placeholder="0"
-              value={stock}
+              value={perSize ? String(sizeStockTotal) : stock}
+              readOnly={perSize}
+              title={perSize ? "Calculated from the stock of each size (Variants → Sizes)" : undefined}
               aria-invalid={!!errors.stock}
               aria-describedby="stock-err"
               onChange={(e) => onChange({ stock: e.target.value.replace(/\D/g, "").slice(0, 6) })}
             />
-            <button type="button" className="btn-ghost !h-[52px] !px-4 shrink-0" aria-label="Increase stock" onClick={() => step(1)}>
+            <button type="button" className="btn-ghost !h-[52px] !px-4 shrink-0" aria-label="Increase stock" disabled={perSize} onClick={() => step(1)}>
               +
             </button>
           </span>
           <span className="hint">
-            <FieldError id="stock-err" message={errors.stock} />
+            {perSize ? (
+              <span className="text-xs text-[var(--mute)]">Total of all sizes — change it in Variants → Sizes.</span>
+            ) : (
+              <FieldError id="stock-err" message={errors.stock} />
+            )}
           </span>
         </label>
 

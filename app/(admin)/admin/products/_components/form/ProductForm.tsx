@@ -56,7 +56,7 @@ const LIST_URL = "/admin/products";
 const ERROR_SECTIONS: [ProductFieldKey, string][] = [
   ["name", "sec-basic"], ["sku", "sec-basic"], ["category", "sec-basic"], ["description", "sec-basic"],
   ["regularPrice", "sec-pricing"], ["salePrice", "sec-pricing"], ["stock", "sec-inventory"],
-  ["images", "sec-images"], ["colors", "sec-variants"], ["colorImages", "sec-variants"], ["sizes", "sec-variants"],
+  ["images", "sec-images"], ["colors", "sec-variants"], ["colorImages", "sec-variants"], ["sizes", "sec-variants"], ["sizeStock", "sec-variants"],
   ["sizeChart", "sec-chart"], ["features", "sec-features"], ["publishAt", "sec-status"],
   ["status", "sec-status"], ["isFeatured", "sec-status"],
 ];
@@ -64,15 +64,28 @@ const ERROR_SECTIONS: [ProductFieldKey, string][] = [
 /** Which error keys a form change should clear. */
 const PATCH_CLEARS: Partial<Record<keyof ProductFormState, ProductFieldKey[]>> = {
   thumbnail: ["images"], gallery: ["images"], colorImages: ["colorImages"],
+  sizeStock: ["sizeStock", "stock"], sizes: ["sizes", "sizeStock"],
   publishDate: ["publishAt"], publishTime: ["publishAt"],
   status: ["publishAt"], regularPrice: ["regularPrice", "salePrice"],
 };
+
+/** Sum of per-size stock when every size has a number, else null (= the single stock box is used). */
+function sizeStockTotal(sizes: string[], sizeStock: Record<string, string>): number | null {
+  if (!sizes.length) return null;
+  let total = 0;
+  for (const s of sizes) {
+    const v = sizeStock[s]?.trim();
+    if (!v || !/^\d+$/.test(v)) return null;
+    total += Number(v);
+  }
+  return total;
+}
 
 function initialState(initial?: ProductFormInitial): ProductFormState {
   if (!initial) {
     return {
       name: "", sku: "", category: "", description: "", regularPrice: "", salePrice: "", stock: "",
-      thumbnail: null, gallery: [], colors: [], colorImages: {}, sizes: ["S", "M", "L", "XL", "XXL"],
+      thumbnail: null, gallery: [], colors: [], colorImages: {}, sizes: ["S", "M", "L", "XL", "XXL"], soldOutSizes: [], sizeStock: {},
       features: [], sizeChart: [], status: "active", publishDate: "", publishTime: "10:00", isFeatured: false,
     };
   }
@@ -95,6 +108,12 @@ function initialState(initial?: ProductFormInitial): ProductFormState {
         .map((c) => [c, initial.colorImages[c].map((url) => ({ id: uid("ci"), kind: "remote" as const, url }))]),
     ),
     sizes: initial.sizes,
+    soldOutSizes: initial.soldOutSizes,
+    sizeStock: Object.fromEntries(
+      initial.sizes
+        .filter((s) => typeof initial.sizeStock[s] === "number")
+        .map((s) => [s, String(initial.sizeStock[s])]),
+    ),
     features: initial.features,
     sizeChart: initial.sizeChart.map((r) => ({ ...r, id: uid("row") })),
     status: !initial.isActive ? "draft" : scheduled ? "scheduled" : "active",
@@ -266,7 +285,9 @@ export default function ProductForm({ mode, categories, initial, lowStockThresho
     return {
       name: f.name, sku: f.sku, category: f.category, description: f.description,
       regularPrice: f.regularPrice, salePrice: f.salePrice, stock: f.stock, images,
-      colors: f.colors, colorImages, sizes: f.sizes, features: f.features,
+      colors: f.colors, colorImages, sizes: f.sizes, soldOutSizes: f.soldOutSizes,
+      sizeStock: Object.fromEntries(f.sizes.map((s) => [s, f.sizeStock[s] ?? ""])),
+      features: f.features,
       sizeChart: f.sizeChart.map(({ size, chest, length, sleeve }) => ({ size, chest, length, sleeve })),
       status: f.status,
       publishAt: f.status === "scheduled" ? toPublishIso(f.publishDate, f.publishTime) : "",
@@ -357,8 +378,11 @@ export default function ProductForm({ mode, categories, initial, lowStockThresho
       toast.success(mode === "create" ? `"${payload.name.trim()}" was created` : "Product updated");
       router.push(LIST_URL);
       router.refresh();
-    } catch {
-      toast.error("Something went wrong. Please try again.");
+    } catch (error) {
+      console.error("[ProductForm] save failed:", error);
+      // In development show the real reason, which the generic message hides
+      const detail = process.env.NODE_ENV === "development" && error instanceof Error ? ` (${error.message})` : "";
+      toast.error(`Something went wrong. Please try again.${detail}`);
     } finally {
       setSaving(false);
       setProgress("");
@@ -400,7 +424,13 @@ export default function ProductForm({ mode, categories, initial, lowStockThresho
 
             <ProductPricing regularPrice={form.regularPrice} salePrice={form.salePrice} errors={errors} onChange={update} />
 
-            <ProductInventory stock={form.stock} lowStockThreshold={lowStockThreshold} errors={errors} onChange={update} />
+            <ProductInventory
+              stock={form.stock}
+              sizeStockTotal={sizeStockTotal(form.sizes, form.sizeStock)}
+              lowStockThreshold={lowStockThreshold}
+              errors={errors}
+              onChange={update}
+            />
 
             <ProductImages
               thumbnail={form.thumbnail}
@@ -433,7 +463,23 @@ export default function ProductForm({ mode, categories, initial, lowStockThresho
                 onError={(msg) => toast.error(msg)}
               />
               <div className="h-px bg-[var(--line)] my-6" />
-              <ProductSizes sizes={form.sizes} error={errors.sizes} onChange={(sizes) => update({ sizes })} />
+              <ProductSizes
+                sizes={form.sizes}
+                soldOutSizes={form.soldOutSizes}
+                sizeStock={form.sizeStock}
+                error={errors.sizes}
+                stockError={errors.sizeStock}
+                onChange={(sizes) =>
+                  // Removing a size also clears its sold-out mark and stock
+                  update({
+                    sizes,
+                    soldOutSizes: form.soldOutSizes.filter((s) => sizes.includes(s)),
+                    sizeStock: Object.fromEntries(Object.entries(form.sizeStock).filter(([s]) => sizes.includes(s))),
+                  })
+                }
+                onSoldOutChange={(soldOutSizes) => update({ soldOutSizes })}
+                onSizeStockChange={(sizeStock) => update({ sizeStock })}
+              />
             </FormSection>
 
             <ProductSizeChart

@@ -11,6 +11,7 @@ import SaleBanner from "./components/salebanner/SaleBanner";
 import WhyUs from "./components/whyus/WhyUs";
 import Reviews from "./components/reviews/Reviews";
 import NewsLetter from "./components/news-letter/NewsLetter";
+import Events from "./components/events/Events";
 import { getContent } from "@/db/content.server";
 
 export default async function Home() {
@@ -24,6 +25,8 @@ export default async function Home() {
         </Suspense>
         {/* Trust strip */}
         <TrustStrip />
+        {/* Events (Buy X Get Y, discount, flash sale, festival …) — managed in Admin → Content → Events */}
+        <Events />
         {/* Categories */}
         <Categories />
         {/* Products */}

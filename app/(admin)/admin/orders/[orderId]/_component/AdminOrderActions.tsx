@@ -80,14 +80,18 @@ export default function AdminOrderActions({ orderId, showStatusForm = false }: P
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) {
+        // Show the server's reason (e.g. "not enough stock to re-open this order")
+        const data = await res.json().catch(() => ({}));
+        throw new Error(typeof data.error === "string" ? data.error : "");
+      }
       setStatus("");
       setPaymentStatus("");
       setTrackingNumber("");
       setCourier("");
       router.refresh();
-    } catch {
-      setUpdateError("Update failed. Please try again.");
+    } catch (err) {
+      setUpdateError((err instanceof Error && err.message) || "Update failed. Please try again.");
     } finally {
       setUpdating(false);
     }

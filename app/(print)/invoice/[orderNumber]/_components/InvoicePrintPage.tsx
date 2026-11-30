@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { orderBreakdown, type OrderDiscountSource } from "@/db/orderBreakdown";
 
 interface InvoiceItem {
   name: string;
@@ -20,6 +21,8 @@ interface InvoiceData {
   subtotal: number;
   deliveryCharge: number;
   discount: number;
+  /** Offer / coupon split of the discount */
+  breakdown: OrderDiscountSource;
   totalAmount: number;
   payment: { method: string; gateway: string; transactionId: string };
   delivery: { area: string; courier: string; trackingNumber: string };
@@ -103,6 +106,11 @@ const INVOICE_CSS = `
         .totals { display: flex; justify-content: flex-end; margin-bottom: 10px; }
         .totals-table { width: 260px; }
         .totals-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 4px 0; color: #444; }
+        .totals-row.discount-row { color: #15803d; }
+        .totals-row > span:first-child { min-width: 0; padding-right: 10px; }
+        .totals-row > span:last-child { white-space: nowrap; }
+        .offer-note { display: block; font-size: 10px; color: #15803d; }
+        .was { color: #999; margin-right: 4px; }
         .totals-row.total { background: #111; color: #fff; padding: 8px 10px; border-radius: 8px; margin-top: 4px; font-size: 14px; font-weight: 800; }
         /* Footer cards */
         .footer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
@@ -154,6 +162,8 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
   useEffect(() => {
     document.title = `Invoice ${data.orderNumber} – Neeshanz`;
   }, [data.orderNumber]);
+
+  const { lines: discountLines, freeDelivery: freeDeliveryOffer } = orderBreakdown(data.breakdown);
 
   const addr = [data.customer.address, data.customer.upazila, data.customer.district, data.customer.division]
     .filter(Boolean).join(", ");
@@ -287,15 +297,34 @@ export default function InvoicePrintPage({ data }: { data: InvoiceData }) {
               <span>Subtotal</span>
               <span>{fmt(data.subtotal)}</span>
             </div>
-            {data.discount > 0 && (
-              <div className="totals-row">
-                <span>Discount</span>
-                <span>−{fmt(data.discount)}</span>
+            {discountLines.map((l, i) => (
+              <div key={i} className="totals-row discount-row">
+                <span>
+                  {l.kind === "offer" ? (
+                    <>Offer: <b>{l.label}</b></>
+                  ) : l.kind === "coupon" ? (
+                    <>Coupon{l.label ? <> (<b>{l.label}</b>)</> : null}</>
+                  ) : (
+                    "Discount"
+                  )}
+                </span>
+                <span>−{fmt(l.amount)}</span>
               </div>
-            )}
+            ))}
             <div className="totals-row">
-              <span>Delivery Charge</span>
-              <span>{data.deliveryCharge > 0 ? fmt(data.deliveryCharge) : "Free"}</span>
+              <span>
+                Delivery Charge
+                {freeDeliveryOffer && <span className="offer-note">Offer: {freeDeliveryOffer.title}</span>}
+              </span>
+              <span>
+                {freeDeliveryOffer ? (
+                  <><s className="was">{fmt(freeDeliveryOffer.amount)}</s> Free</>
+                ) : data.deliveryCharge > 0 ? (
+                  fmt(data.deliveryCharge)
+                ) : (
+                  "Free"
+                )}
+              </span>
             </div>
             <div className="totals-row total">
               <span>Total Amount</span>

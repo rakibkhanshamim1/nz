@@ -79,11 +79,15 @@ export default function UpdateStatusModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) {
+        // Show the server's reason (e.g. "not enough stock to re-open this order")
+        const data = await res.json().catch(() => ({}));
+        throw new Error(typeof data.error === "string" ? data.error : "");
+      }
       router.refresh();
       onClose();
-    } catch {
-      setError("Failed to update status. Please try again.");
+    } catch (err) {
+      setError((err instanceof Error && err.message) || "Failed to update status. Please try again.");
     } finally {
       setSaving(false);
     }

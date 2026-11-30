@@ -8,6 +8,9 @@ import AdminBreadcrumb from "../../_components/AdminBreadcrumb";
 import ContentNav, { type ContentTab } from "./_components/ContentNav";
 import AnnouncementForm from "./_components/AnnouncementForm";
 import SaleBannerForm from "./_components/SaleBannerForm";
+import EventsManager, { type EventProductOption } from "./_components/EventsManager";
+import { getEvents } from "@/db/events.server";
+import Product from "@/db/models/Product";
 import NewsletterForm from "./_components/NewsletterForm";
 import DeliveryExchangeForm from "./_components/DeliveryExchangeForm";
 import PagesEditor from "./_components/PagesEditor";
@@ -18,6 +21,7 @@ export const dynamic = "force-dynamic";
 
 const VALID_TABS: ContentTab[] = [
   "announcement",
+  "events",
   "sale-banner",
   "newsletter",
   "delivery-exchange",
@@ -41,13 +45,22 @@ export default async function AdminContentPage({
   await dbConnect();
 
   // Fetch only what the active tab needs
-  const [contentDocs, faqDocs, subscriberCount] = await Promise.all([
+  const [contentDocs, faqDocs, subscriberCount, offerProducts, events] = await Promise.all([
     // Fetch relevant content slugs
     ContentModel.find({
       slug: { $in: ["announcement", "sale-banner", "newsletter", "delivery-exchange", "about", "size-guide", "terms", "return-policy", "privacy"] },
     }).lean(),
     tab === "faqs" ? Faq.find({}).sort({ order: 1, createdAt: -1 }).lean() : Promise.resolve([]),
     tab === "newsletter" ? Newsletter.countDocuments({ status: "subscribed" }) : Promise.resolve(0),
+    // Products the admin can pick for events (active ones, newest first)
+    tab === "events"
+      ? Product.find({ isActive: true })
+          .sort({ createdAt: -1 })
+          .limit(300)
+          .select("slug name images salePrice")
+          .lean()
+      : Promise.resolve([]),
+    tab === "events" ? getEvents() : Promise.resolve([]),
   ]);
 
   // Build a map slug → data (merged with defaults)
@@ -59,6 +72,12 @@ export default async function AdminContentPage({
 
   const announcementData = getContent("announcement");
   const saleBannerData = getContent("sale-banner");
+  const eventProductOptions: EventProductOption[] = offerProducts.map((p) => ({
+    slug: p.slug,
+    name: p.name,
+    image: p.images?.[0],
+    price: p.salePrice,
+  }));
   const newsletterData = getContent("newsletter");
   const deliveryData = getContent("delivery-exchange");
   const pagesData = {
@@ -115,6 +134,7 @@ export default async function AdminContentPage({
         <ContentNav currentTab={tab} />
 
         {tab === "announcement" && <AnnouncementForm initial={announcementData} />}
+        {tab === "events" && <EventsManager initial={events} products={eventProductOptions} />}
         {tab === "sale-banner" && <SaleBannerForm initial={saleBannerData} />}
         {tab === "newsletter" && (
           <NewsletterForm initial={newsletterData} subscriberCount={subscriberCount} />

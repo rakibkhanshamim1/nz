@@ -134,3 +134,46 @@ export function readPending(token: string | undefined): PendingGoogleUser | null
   if (!p || p.kind !== "google_pending" || typeof p.sub !== "string") return null;
   return { sub: p.sub, email: p.email, name: p.name, picture: p.picture };
 }
+
+// ─── Mobile app ──────────────────────────────────────────────────────────────
+// The app opens the same web flow in a browser, then swaps a short-lived code for its own token.
+
+export const GOOGLE_APP_COOKIE = "g_app";
+
+export interface AppRequest {
+  returnUrl: string;
+  /** SHA-256 (hex) of a secret only the app that started the sign-in knows */
+  challenge: string;
+}
+
+/**
+ * Only our app's own links may receive a login code. Expo Go links (exp://) can be claimed by any
+ * project, so they are accepted in development only.
+ */
+export function readAppRequest(returnUrl: string | null, challenge: string | null): AppRequest | null {
+  if (!returnUrl || !challenge || !/^[a-f0-9]{64}$/.test(challenge)) return null;
+  const own = /^neeshanz:\/\/\/?google-auth$/.test(returnUrl);
+  const expoGo =
+    process.env.NODE_ENV !== "production" && /^exp:\/\/[\w.-]+(:\d+)?\/--\/google-auth$/.test(returnUrl);
+  return own || expoGo ? { returnUrl, challenge } : null;
+}
+
+interface AppGrantPayload {
+  kind: "google_app";
+  challenge: string;
+  /** Set for an existing account; otherwise `profile` waits for a phone number */
+  userId?: string;
+  profile?: PendingGoogleUser;
+  exp: number;
+}
+
+export function signAppGrant(grant: Pick<AppGrantPayload, "challenge" | "userId" | "profile">): string {
+  return signPayload<AppGrantPayload>({ kind: "google_app", ...grant, exp: Date.now() + PENDING_TTL_MS });
+}
+
+/** The grant, if the code is genuine, unexpired and the caller knows the matching secret. */
+export function readAppGrant(code: string, verifier: string): AppGrantPayload | null {
+  const p = verifyPayload<AppGrantPayload>(code);
+  if (!p || p.kind !== "google_app") return null;
+  return crypto.createHash("sha256").update(verifier).digest("hex") === p.challenge ? p : null;
+}

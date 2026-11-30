@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { fmt } from "./orderConstants";
+import { orderBreakdown, type OrderDiscountSource } from "@/db/orderBreakdown";
 
 interface OrderItem {
   name: string;
@@ -20,15 +21,18 @@ interface Props {
   deliveryCharge: number;
   discount: number;
   totalAmount: number;
+  /** Offer / coupon split of the discount */
+  breakdown: OrderDiscountSource;
 }
 
 export default function OrderItems({
   items,
   subtotal,
   deliveryCharge,
-  discount,
   totalAmount,
+  breakdown,
 }: Props) {
+  const { lines, freeDelivery } = orderBreakdown(breakdown);
   const totalPcs = items.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
@@ -94,16 +98,40 @@ export default function OrderItems({
           <dt className="text-[var(--mute)]">Subtotal</dt>
           <dd className="font-medium">{fmt(subtotal)}</dd>
         </div>
-        <div className="flex justify-between py-1">
-          <dt className="text-[var(--mute)]">Delivery charge</dt>
-          <dd className="font-medium">{deliveryCharge === 0 ? "Free" : fmt(deliveryCharge)}</dd>
+        <div className="flex justify-between gap-4 py-1">
+          <dt className="text-[var(--mute)]">
+            Delivery charge
+            {freeDelivery && (
+              <span className="block text-xs text-green-700">🎁 Offer: {freeDelivery.title}</span>
+            )}
+          </dt>
+          <dd className="font-medium shrink-0">
+            {freeDelivery ? (
+              <>
+                <span className="line-through text-[var(--mute)] mr-1.5">{fmt(freeDelivery.amount)}</span>
+                <span className="text-green-700">Free</span>
+              </>
+            ) : deliveryCharge === 0 ? (
+              "Free"
+            ) : (
+              fmt(deliveryCharge)
+            )}
+          </dd>
         </div>
-        {discount > 0 && (
-          <div className="flex justify-between py-1">
-            <dt className="text-[var(--mute)]">Discount</dt>
-            <dd className="font-medium text-green-700">−{fmt(discount)}</dd>
+        {lines.map((l, i) => (
+          <div key={i} className="flex justify-between gap-4 py-1">
+            <dt className="text-[var(--mute)] min-w-0">
+              {l.kind === "offer" ? (
+                <>🎁 Offer: <span className="text-[var(--ink)] font-medium">{l.label}</span></>
+              ) : l.kind === "coupon" ? (
+                <>Coupon {l.label && <span className="font-mono text-xs font-bold text-[var(--ink)]">({l.label})</span>}</>
+              ) : (
+                "Discount"
+              )}
+            </dt>
+            <dd className="font-medium text-green-700 shrink-0">−{fmt(l.amount)}</dd>
           </div>
-        )}
+        ))}
         <div className="flex justify-between pt-3 border-t border-[var(--line)]">
           <dt className="font-bold text-base">Total</dt>
           <dd className="font-display font-extrabold text-2xl">{fmt(totalAmount)}</dd>

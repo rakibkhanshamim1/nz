@@ -46,6 +46,10 @@ export interface ProductPayload {
   /** Optional per-color image URLs; keys must be in colors */
   colorImages?: Record<string, string[]>;
   sizes: string[];
+  /** Sizes marked sold out; must be a subset of sizes */
+  soldOutSizes?: string[];
+  /** Stock per size as typed in the form ("" = not set). All sizes set → per-size stock; none set → shared stock. */
+  sizeStock?: Record<string, string>;
   features: string[];
   sizeChart: SizeChartRowInput[];
   status: ProductStatus;
@@ -76,6 +80,8 @@ export interface CleanProduct {
   colors: string[];
   colorImages: Record<string, string[]>;
   sizes: string[];
+  soldOutSizes: string[];
+  sizeStock: Record<string, number>;
   features: string[];
   sizeChart: CleanSizeChartRow[];
   isActive: boolean;
@@ -147,7 +153,7 @@ export function validateProduct(raw: unknown, now: Date = new Date()): ProductVa
     else salePrice = sale;
   }
 
-  const stock = parseWhole(input.stock);
+  let stock = parseWhole(input.stock);
   if (Number.isNaN(stock)) errors.stock = "Enter the stock quantity (0 or more)";
   else if (stock > L.stockMax) errors.stock = `Stock can't exceed ${L.stockMax.toLocaleString("en-US")}`;
 
@@ -161,6 +167,33 @@ export function validateProduct(raw: unknown, now: Date = new Date()): ProductVa
   else if (sizes.length > L.sizesMax) errors.sizes = `Use at most ${L.sizesMax} sizes`;
   else if (sizes.some((s) => !SIZE_PATTERN.test(s))) errors.sizes = "Sizes may only use letters and numbers (max 6)";
   else if (new Set(sizes).size !== sizes.length) errors.sizes = "Each size can only be added once";
+
+  // Per-size stock: either every size has a number (then the total stock is their sum) or none do
+  const rawSizeStock = (input.sizeStock ?? {}) as Record<string, unknown>;
+  const sizeStock: Record<string, number> = {};
+  const filledSizes = sizes.filter((s) => text(rawSizeStock[s]) !== "");
+  if (filledSizes.length > 0) {
+    if (filledSizes.length < sizes.length) {
+      errors.sizeStock = "Enter stock for every size, or leave all size boxes empty to use one total stock";
+    } else {
+      for (const s of sizes) {
+        const n = parseWhole(rawSizeStock[s]);
+        if (Number.isNaN(n)) { errors.sizeStock = `Enter a whole number for size ${s}`; break; }
+        if (n > L.stockMax) { errors.sizeStock = `Size ${s} stock is too high`; break; }
+        sizeStock[s] = n;
+      }
+      if (!errors.sizeStock) {
+        stock = Object.values(sizeStock).reduce((a, b) => a + b, 0);
+        delete errors.stock; // the total comes from the sizes, so the single stock box doesn't matter
+        if (stock > L.stockMax) errors.sizeStock = `Total stock can't exceed ${L.stockMax.toLocaleString("en-US")}`;
+      }
+    }
+  }
+
+  // Only keep sold-out marks for sizes that still exist (removing a size drops its mark)
+  const soldOutSizes = Array.from(
+    new Set(strings(input.soldOutSizes).map((s) => s.toUpperCase()).filter((s) => sizes.includes(s))),
+  );
 
   const colors = strings(input.colors).map((c) => c.replace(/\s+/g, " ")).filter(Boolean);
   const colorKeys = colors.map((c) => c.toLowerCase());
@@ -238,6 +271,8 @@ export function validateProduct(raw: unknown, now: Date = new Date()): ProductVa
       colors,
       colorImages,
       sizes,
+      soldOutSizes,
+      sizeStock,
       features,
       sizeChart,
       isActive: status !== "draft",

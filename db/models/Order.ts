@@ -189,7 +189,14 @@ export interface IOrder {
   note?: string;
   subtotal: number;
   deliveryCharge: number;
+  /** Total discount = offerDiscount + couponDiscount (what every page subtracts) */
   discount: number;
+  /** Taka off from live store events (Buy X Get Y, discount, flash sale) */
+  offerDiscount?: number;
+  /** Taka off from the coupon */
+  couponDiscount?: number;
+  /** Which events changed this order's price (free delivery: amount = delivery charge waived) */
+  appliedOffers?: { eventId: string; title: string; type: string; amount: number }[];
   couponCode?: string;
   totalAmount: number;
   paymentAmount: number;
@@ -207,6 +214,8 @@ export interface IOrder {
     | "refunded";
   delivery: IOrderDelivery;
   activities: IOrderActivity[];
+  /** True once a cancellation or return put this order's items back into stock (prevents returning it twice) */
+  stockRestored?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -234,6 +243,22 @@ const OrderSchema = new Schema<IOrderDocument>(
     subtotal: { type: Number, required: true, min: 0 },
     deliveryCharge: { type: Number, required: true, min: 0 },
     discount: { type: Number, default: 0, min: 0 },
+    offerDiscount: { type: Number, default: 0, min: 0 },
+    couponDiscount: { type: Number, default: 0, min: 0 },
+    appliedOffers: {
+      type: [
+        new Schema(
+          {
+            eventId: { type: String, required: true },
+            title: { type: String, required: true },
+            type: { type: String, required: true },
+            amount: { type: Number, required: true, min: 0 },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     couponCode: { type: String, trim: true, uppercase: true },
     totalAmount: { type: Number, required: true, min: 0 },
     paymentAmount: { type: Number, required: true, min: 0 },
@@ -256,6 +281,7 @@ const OrderSchema = new Schema<IOrderDocument>(
     },
     delivery: { type: DeliverySchema, default: {} },
     activities: { type: [ActivitySchema], default: [] },
+    stockRestored: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

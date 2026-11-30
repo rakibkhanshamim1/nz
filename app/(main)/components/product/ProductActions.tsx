@@ -35,12 +35,15 @@ export default function ProductActions({
     salePrice,
   } = useProductSelection();
 
+  // The selected color's thumbnail (first color image), so the cart shows the color the customer picked
+  const colorImage = selectedColor?.images?.[0] ?? image;
+
   function buildCartItem(qty: number) {
     return {
       productId,
       slug,
       name,
-      image,
+      image: colorImage,
       sku,
       size: selectedSize?.label,
       color: selectedColor?.name,

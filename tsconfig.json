@@ -37,6 +37,7 @@
     "/tmp/claude-1000/-home-rakibkhanshamim-Desktop-projects-neeshanz-update/4189df65-ca79-45fb-a2c8-621a4ac929fb/scratchpad/bc3/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "mobile-app"
   ]
 }

@@ -182,6 +182,8 @@ export interface GetProductsOptions {
   limit?: number;
   /** Only featured products */
   featured?: boolean;
+  /** Only these products, returned in this order (e.g. products picked for an offer event) */
+  slugs?: string[];
 }
 
 function toProductCard(p: RawDoc): ProductCardData | null {
@@ -230,13 +232,17 @@ function toProductCard(p: RawDoc): ProductCardData | null {
 async function getProducts({
   limit = 8,
   featured = false,
+  slugs,
 }: GetProductsOptions = {}): Promise<ProductCardData[]> {
   try {
+    if (slugs && slugs.length === 0) return [];
     await dbConnect();
 
-    const filter = featured
-      ? { isFeatured: true, ...publishedProductFilter() }
-      : publishedProductFilter();
+    const filter = {
+      ...publishedProductFilter(),
+      ...(featured ? { isFeatured: true } : {}),
+      ...(slugs ? { slug: { $in: slugs.filter((s) => typeof s === "string") } } : {}),
+    };
 
     const docs = await Product.find(filter)
       .sort({ createdAt: -1, _id: -1 })
@@ -245,9 +251,12 @@ async function getProducts({
       .lean<RawDoc[]>()
       .exec();
 
-    return docs
+    const cards = docs
       .map(toProductCard)
       .filter((p): p is ProductCardData => p !== null);
+    // Keep the order the slugs were given in
+    if (slugs) cards.sort((a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug));
+    return cards;
   } catch (error) {
     console.error("[getProducts] failed:", error);
     return [];

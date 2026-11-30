@@ -46,6 +46,11 @@ export default async function PaymentPage({ searchParams }: Props) {
 
   if (!order) notFound();
 
+  // Nothing to pay online (cash on delivery with free delivery) — don't ask for a ৳0 bKash payment
+  if (order.payment.method === "cod" && (order.payment.amount ?? 0) <= 0) {
+    redirect(`/order-success?order=${encodeURIComponent(order.orderNumber)}`);
+  }
+
   const paymentMethods = await getPaymentMethods();
   const unconfigured = paymentMethods.length === 0;
 

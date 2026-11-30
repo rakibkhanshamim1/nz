@@ -23,6 +23,8 @@ export interface SaleBannerContent {
   deadline: string; // ISO date string or ""
 }
 
+import type { EventsContent } from "./events";
+
 export interface NewsletterContent {
   isEnabled: boolean;
   title: string;
@@ -225,6 +227,9 @@ export const CONTENT_DEFAULTS = {
     bgTo: "#9b2c4a",
     deadline: "",
   } as SaleBannerContent,
+
+  /** Home page events (Buy X Get Y, discount, flash sale …) — see db/events.ts */
+  events: { items: [] } as EventsContent,
 
   newsletter: {
     isEnabled: true,

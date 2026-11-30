@@ -49,6 +49,13 @@ async function loadProduct(productId: string): Promise<ProductFormInitial | null
     colors,
     colorImages,
     sizes: p.sizes ?? [],
+    soldOutSizes: p.soldOutSizes ?? [],
+    // Plain object of whole numbers only (Mixed field — don't trust its shape)
+    sizeStock: Object.fromEntries(
+      Object.entries((p.sizeStock ?? {}) as Record<string, unknown>).filter(
+        (e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]),
+      ),
+    ),
     features: p.features ?? [],
     sizeChart: (p.sizeChart ?? []).map((r) => ({
       size: r.size,

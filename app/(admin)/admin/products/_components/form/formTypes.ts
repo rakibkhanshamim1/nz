@@ -38,6 +38,9 @@ export interface ProductFormState {
   /** Optional per-color images: { [colorName]: ImageItem[] } */
   colorImages: Record<string, ImageItem[]>;
   sizes: string[];
+  soldOutSizes: string[];
+  /** Stock per size as typed ("" = not set) */
+  sizeStock: Record<string, string>;
   features: string[];
   sizeChart: ChartRow[];
   status: ProductStatus;
@@ -67,6 +70,8 @@ export interface ProductFormInitial {
   colors: string[];
   colorImages: Record<string, string[]>;
   sizes: string[];
+  soldOutSizes: string[];
+  sizeStock: Record<string, number>;
   features: string[];
   sizeChart: SizeChartRowInput[];
   isActive: boolean;

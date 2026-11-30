@@ -11,6 +11,7 @@ import {
 } from "@/app/utils/session";
 import { sendOtp } from "@/app/lib/sms";
 import { GOOGLE_PENDING_COOKIE, readPending } from "@/app/utils/googleAuth";
+import { findOrCreateGoogleUser } from "@/db/googleSignup";
 
 export type ActionResult<T = undefined> =
   | { success: true; data: T }
@@ -123,49 +124,9 @@ export async function completeGoogleSignup(
 
   await dbConnect();
 
-  // Signed up in another tab already → just log in
-  let user = await User.findOne({ googleId: pending.sub });
-
-  if (!user) {
-    // Without OTP we can't prove they own an existing account's number, so never attach to it
-    if (await User.exists({ phone: normalized })) {
-      return {
-        success: false,
-        error:
-          "এই নম্বরে আগে থেকেই একটি অ্যাকাউন্ট আছে। অন্য নম্বর দিন, অথবা মোবাইল নম্বর ও OTP দিয়ে লগইন করুন।",
-      };
-    }
-
-    const emailFree =
-      !!pending.email && !(await User.exists({ email: pending.email }));
-
-    try {
-      user = await User.create({
-        phone: normalized,
-        isPhoneVerified: false,
-        googleId: pending.sub,
-        ...(emailFree ? { email: pending.email, isEmailVerified: true } : {}),
-        ...(pending.name && pending.name.trim().length >= 2
-          ? { name: pending.name.trim() }
-          : {}),
-        ...(pending.picture ? { profileImage: pending.picture } : {}),
-        lastLogin: new Date(),
-      });
-    } catch (err) {
-      if ((err as { code?: number })?.code === 11000) {
-        return {
-          success: false,
-          error: "এই নম্বরে আগে থেকেই একটি অ্যাকাউন্ট আছে। অন্য নম্বর দিন।",
-        };
-      }
-      console.error("[completeGoogleSignup]", err);
-      return { success: false, error: "অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।" };
-    }
-  }
-
-  if (!user.isActive) {
-    return { success: false, error: "এই অ্যাকাউন্টটি নিষ্ক্রিয় করা হয়েছে।" };
-  }
+  const result = await findOrCreateGoogleUser(pending, normalized);
+  if ("error" in result) return { success: false, error: result.error as string };
+  const { user } = result;
 
   const opts = sessionCookieOptions();
   cookies().set(opts.name, makeSessionToken(user), {

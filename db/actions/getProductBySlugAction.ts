@@ -243,7 +243,15 @@ function toProductDetails(p: RawDoc): ProductDetails | null {
 
   const explicitStock =
     num(p.stock) ?? num(p.quantity) ?? num(p.countInStock) ?? num(p.inventory);
-  const sizes = readSizes(p, explicitStock ?? UNKNOWN_STOCK);
+  // Per-size stock (when the admin set it) replaces the shared stock for that size; sizes the admin
+  // marked sold out get stock 0 → the size picker shows them crossed out and unselectable
+  const soldOut = new Set(arr(p.soldOutSizes).map((s) => String(s).toUpperCase()));
+  const sizeStock = (obj(p.sizeStock) ?? {}) as Record<string, unknown>;
+  const sizes = readSizes(p, explicitStock ?? UNKNOWN_STOCK).map((s) => {
+    if (soldOut.has(s.label.toUpperCase())) return { ...s, stock: 0 };
+    const own = num(sizeStock[s.label]);
+    return own !== undefined ? { ...s, stock: Math.max(0, own) } : s;
+  });
   const stock =
     explicitStock ??
     (sizes.length ? sizes.reduce((sum, s) => sum + s.stock, 0) : UNKNOWN_STOCK);

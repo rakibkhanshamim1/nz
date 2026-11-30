@@ -37,10 +37,14 @@ export default function StepperNextAction({ orderId, nextStatus }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) {
+        // Show the server's reason (e.g. "not enough stock to re-open this order")
+        const data = await res.json().catch(() => ({}));
+        throw new Error(typeof data.error === "string" ? data.error : "");
+      }
       router.refresh();
-    } catch {
-      setError("Update failed. Please try again.");
+    } catch (err) {
+      setError((err instanceof Error && err.message) || "Update failed. Please try again.");
     } finally {
       setLoading(false);
     }

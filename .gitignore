@@ -35,3 +35,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+mobile-app
+# made by a Windows-style UPLOAD_DIR on Linux
+/C:/

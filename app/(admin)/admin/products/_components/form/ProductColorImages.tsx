@@ -17,12 +17,10 @@ interface Props {
 const MAX = PRODUCT_LIMITS.colorImagesMax;
 
 export default function ProductColorImages({ colors, colorImages, disabled, onChange, onError }: Props) {
-  const [open, setOpen] = useState(false);
+  // Open by default so admins see that each color can have its own thumbnail + gallery
+  const [open, setOpen] = useState(true);
 
   if (colors.length === 0) return null;
-
-  // Auto-open when any color already has images
-  const hasAny = colors.some((c) => (colorImages[c]?.length ?? 0) > 0);
 
   function addImages(color: string, files: FileList | null) {
     if (!files?.length) return;
@@ -60,7 +58,15 @@ export default function ProductColorImages({ colors, colorImages, disabled, onCh
     onChange(next);
   }
 
-  const isOpen = open || hasAny;
+  /** The first image of a color is its thumbnail — move the chosen one to the front. */
+  function makeThumbnail(color: string, id: string) {
+    const imgs = colorImages[color] ?? [];
+    const img = imgs.find((i) => i.id === id);
+    if (!img) return;
+    onChange({ ...colorImages, [color]: [img, ...imgs.filter((i) => i.id !== id)] });
+  }
+
+  const isOpen = open;
 
   return (
     <div className="mt-5">
@@ -71,8 +77,11 @@ export default function ProductColorImages({ colors, colorImages, disabled, onCh
         aria-expanded={isOpen}
       >
         <span>
-          <p className="sub-h !mb-0.5">Color images <span className="text-[var(--mute)] font-normal text-xs">— optional</span></p>
-          <p className="text-xs text-[var(--mute)]">Override gallery images for a specific color when selected</p>
+          <p className="sub-h !mb-0.5">Color-wise thumbnail &amp; gallery <span className="text-[var(--mute)] font-normal text-xs">— optional</span></p>
+          <p className="text-xs text-[var(--mute)]">
+            When a customer picks a color, the site shows that color&apos;s images. The first image is the
+            color&apos;s thumbnail — click ★ on another image to make it the thumbnail.
+          </p>
         </span>
         <svg
           className={`w-4 h-4 text-[var(--mute)] shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
@@ -107,11 +116,17 @@ export default function ProductColorImages({ colors, colorImages, disabled, onCh
 
                 {/* Image tiles */}
                 <div className="flex flex-wrap gap-2 flex-1">
-                  {imgs.map((img) => {
+                  {imgs.map((img, index) => {
+                    const isThumb = index === 0;
                     const uploading = img.kind === "local" && img.status === "uploading";
                     const failed = img.kind === "local" && img.status === "error";
                     return (
-                      <div key={img.id} className="relative w-14 h-14 rounded-xl overflow-hidden bg-[var(--soft)] shrink-0">
+                      <div
+                        key={img.id}
+                        className={`relative w-16 h-16 rounded-xl overflow-hidden bg-[var(--soft)] shrink-0 ${
+                          isThumb ? "ring-2 ring-[var(--ink)]" : ""
+                        }`}
+                      >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={imageSrc(img)}
@@ -142,13 +157,29 @@ export default function ProductColorImages({ colors, colorImages, disabled, onCh
                         >
                           <XIcon className="w-2.5 h-2.5" />
                         </button>
+                        {isThumb ? (
+                          <span className="absolute inset-x-0 bottom-0 bg-black/65 text-white text-[9px] font-semibold text-center py-0.5">
+                            Thumbnail
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => makeThumbnail(color, img.id)}
+                            className="absolute bottom-0.5 left-0.5 w-5 h-5 rounded-full bg-black/50 text-white text-[11px] leading-none grid place-items-center hover:bg-black/70 transition"
+                            aria-label={`Use as ${color} thumbnail`}
+                            title="Set as thumbnail"
+                          >
+                            ★
+                          </button>
+                        )}
                       </div>
                     );
                   })}
 
                   {!full && (
                     <label
-                      className={`w-14 h-14 rounded-xl border-2 border-dashed border-[var(--line)] grid place-items-center transition shrink-0 ${
+                      className={`w-16 h-16 rounded-xl border-2 border-dashed border-[var(--line)] grid place-items-center transition shrink-0 ${
                         disabled
                           ? "opacity-45 cursor-not-allowed"
                           : "cursor-pointer hover:border-[var(--ink)] hover:bg-[var(--soft)]"
@@ -174,7 +205,7 @@ export default function ProductColorImages({ colors, colorImages, disabled, onCh
 
                   {imgs.length === 0 && (
                     <span className="text-xs text-[var(--mute)] self-center italic">
-                      using product images
+                      no images yet — shows the main product images
                     </span>
                   )}
                 </div>

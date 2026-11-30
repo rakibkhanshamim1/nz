@@ -20,6 +20,13 @@ export interface IProduct {
   sku: string;
   images: string[];
   sizes: string[];
+  /** Sizes marked "sold out" by an admin — shown but not orderable, e.g. ["M"] */
+  soldOutSizes?: string[];
+  /**
+   * Optional stock per size, e.g. { S: 4, M: 0, L: 7 }. When set, `stock` is kept equal to the sum
+   * and orders are checked/decremented per size. Empty = one shared stock number for all sizes.
+   */
+  sizeStock?: Record<string, number>;
   colors: string[];
   /** Optional per-color image overrides: { "Black": ["url1", "url2"] } */
   colorImages?: Record<string, string[]>;
@@ -102,6 +109,14 @@ const ProductSchema = new Schema<IProduct>(
     sizes: {
       type: [String],
       default: [],
+    },
+    soldOutSizes: {
+      type: [String],
+      default: [],
+    },
+    sizeStock: {
+      type: Schema.Types.Mixed,
+      default: {},
     },
     colors: {
       type: [String],

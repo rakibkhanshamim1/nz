@@ -17,7 +17,7 @@ export default async function InvoicePage({ params }: Props) {
   try {
     await dbConnect();
     order = await Order.findOne({ orderNumber })
-      .select("orderNumber status customer items subtotal deliveryCharge discount totalAmount payment delivery createdAt note")
+      .select("orderNumber status customer items subtotal deliveryCharge discount offerDiscount couponDiscount couponCode appliedOffers totalAmount payment delivery createdAt note")
       .lean<Record<string, unknown>>();
   } catch {
     // fall through to notFound
@@ -56,6 +56,15 @@ export default async function InvoicePage({ params }: Props) {
     subtotal:       order.subtotal as number,
     deliveryCharge: order.deliveryCharge as number,
     discount:       order.discount as number,
+    breakdown: {
+      discount:       order.discount as number,
+      offerDiscount:  order.offerDiscount as number | undefined,
+      couponDiscount: order.couponDiscount as number | undefined,
+      couponCode:     order.couponCode as string | undefined,
+      appliedOffers:  ((order.appliedOffers as { title: string; type: string; amount: number }[] | undefined) ?? []).map(
+        (a) => ({ title: a.title, type: a.type, amount: a.amount }),
+      ),
+    },
     totalAmount:    order.totalAmount as number,
     payment: {
       method:        (payment.method as string) ?? "",

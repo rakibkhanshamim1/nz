@@ -7,11 +7,15 @@ import Product from "@/db/models/Product";
 import { publishedProductFilter } from "@/db/utils/productVisibility";
 import { getUser } from "@/app/utils/getUser";
 import { deriveGuestToken } from "@/lib/guestToken";
+import { releaseStock, reserveStock } from "@/db/utils/orderStock";
 import { sendOrderConfirmation } from "@/app/lib/sms";
 import { deliveryChargeFor } from "@/db/settings";
 import { getStoreSettings } from "@/db/settings.server";
 import { validateCoupon } from "@/db/actions/validateCoupon";
 import Coupon from "@/db/models/Coupon";
+import { isEventLive } from "@/db/events";
+import { getEvents } from "@/db/events.server";
+import { priceWithEvents, type AppliedOffer } from "@/db/eventPricing";
 import {
   getDivisionById,
   getDistrictById,
@@ -20,7 +24,8 @@ import {
 
 export type ActionResult<T = undefined> =
   | { success: true; data: T }
-  | { success: false; error: string };
+  /** priceChanged: an offer started/ended since checkout loaded — the client should reload prices */
+  | { success: false; error: string; priceChanged?: boolean };
 
 export interface PlaceOrderInput {
   customer: {
@@ -43,6 +48,8 @@ export interface PlaceOrderInput {
   }[];
   mode: "cart" | "buynow";
   couponCode?: string;
+  /** The total checkout showed; if the server's total differs (offer ended, price changed) the order is refused */
+  expectedTotal?: number;
 }
 
 function generateOrderNumber(): string {
@@ -110,17 +117,70 @@ export async function placeOrder(
     const productMap = new Map(products.map((p) => [String(p._id), p]));
 
     const orderItems = [];
+    /** Stock to take per product (and per size when the product tracks stock per size) */
+    const reservations: { product: mongoose.Types.ObjectId; quantity: number; sizeKey?: string }[] = [];
+    // Totals across the whole cart, so two lines of the same product/size can't exceed stock together
+    const wantedTotal = new Map<string, number>();
+    const wantedSize = new Map<string, number>();
+
     for (const inputItem of input.items) {
       const product = productMap.get(inputItem.productId);
       if (!product) return { success: false, error: `পণ্যটি পাওয়া যায়নি` };
-      if (product.stock < inputItem.quantity)
+
+      const totalWanted = (wantedTotal.get(inputItem.productId) ?? 0) + inputItem.quantity;
+      wantedTotal.set(inputItem.productId, totalWanted);
+      if (product.stock < totalWanted)
         return { success: false, error: `${product.name} স্টকে নেই` };
+
+      // Per-size stock: the chosen size must exist and have enough units left
+      const sizeStock = (product.sizeStock ?? {}) as Record<string, number>;
+      const perSize = Object.keys(sizeStock).length > 0;
+      let sizeKey: string | undefined;
+      if (perSize) {
+        sizeKey = inputItem.size
+          ? Object.keys(sizeStock).find((k) => k.toUpperCase() === inputItem.size!.toUpperCase())
+          : undefined;
+        if (!sizeKey)
+          return { success: false, error: `${product.name} — সাইজ বাছাই করুন` };
+        const k = `${inputItem.productId}|${sizeKey}`;
+        const sizeWanted = (wantedSize.get(k) ?? 0) + inputItem.quantity;
+        wantedSize.set(k, sizeWanted);
+        const left = Number(sizeStock[sizeKey]) || 0;
+        if (left < sizeWanted)
+          return {
+            success: false,
+            error:
+              left > 0
+                ? `${product.name} — ${sizeKey} সাইজে মাত্র ${left}টি বাকি আছে।`
+                : `${product.name} — ${sizeKey} সাইজ এখন স্টকে নেই। কার্ট থেকে সরিয়ে অন্য সাইজ বেছে নিন।`,
+          };
+      }
+      reservations.push({
+        product: new mongoose.Types.ObjectId(inputItem.productId),
+        quantity: inputItem.quantity,
+        sizeKey,
+      });
+      // Admin-marked sold-out sizes can't be ordered, even if they're still sitting in an old cart
+      if (
+        inputItem.size &&
+        (product.soldOutSizes ?? []).some((s) => s.toUpperCase() === inputItem.size!.toUpperCase())
+      )
+        return {
+          success: false,
+          error: `${product.name} — ${inputItem.size} সাইজ এখন স্টকে নেই। কার্ট থেকে সরিয়ে অন্য সাইজ বেছে নিন।`,
+        };
 
       orderItems.push({
         product: new mongoose.Types.ObjectId(inputItem.productId),
         name: product.name,
         slug: product.slug,
-        image: product.images?.[0] ?? "",
+        // Thumbnail of the chosen color when it has its own images — looked up in the DB, never trusted from the client
+        image:
+          (inputItem.color
+            ? (product.colorImages as Record<string, string[]> | undefined)?.[inputItem.color]?.[0]
+            : undefined) ??
+          product.images?.[0] ??
+          "",
         sku: product.sku,
         size: inputItem.size,
         color: inputItem.color,
@@ -132,20 +192,43 @@ export async function placeOrder(
     }
 
     const subtotal = orderItems.reduce((s, i) => s + i.totalPrice, 0);
-    const { delivery } = await getStoreSettings();
-    const deliveryCharge = deliveryChargeFor(input.customer.districtId, subtotal, delivery);
 
-    // Validate coupon server-side
-    let discount = 0;
+    // Live store events (Buy X Get Y, discount, flash sale, free delivery) — DB prices, same engine as checkout
+    const liveEvents = (await getEvents()).filter((e) => isEventLive(e));
+    const pricing = priceWithEvents(
+      orderItems.map((it, i) => ({ key: String(i), slug: it.slug, unitPrice: it.unitPrice, quantity: it.quantity })),
+      liveEvents,
+    );
+    const offerDiscount = pricing.offerDiscount;
+    const goodsAfterOffers = subtotal - offerDiscount;
+
+    const { delivery } = await getStoreSettings();
+    const normalDelivery = deliveryChargeFor(input.customer.districtId, goodsAfterOffers, delivery);
+    const deliveryCharge = pricing.freeDelivery ? 0 : normalDelivery;
+    const appliedOffers: AppliedOffer[] = [...pricing.applied];
+    if (pricing.freeDelivery && normalDelivery > 0)
+      appliedOffers.push({ ...pricing.freeDelivery, type: "free-delivery", amount: normalDelivery });
+
+    // Validate coupon server-side — on the price after offers
+    let couponDiscount = 0;
     let appliedCouponCode: string | undefined;
     if (input.couponCode?.trim()) {
-      const couponResult = await validateCoupon(input.couponCode.trim(), subtotal);
+      const couponResult = await validateCoupon(input.couponCode.trim(), goodsAfterOffers);
       if (!couponResult.ok) return { success: false, error: couponResult.error };
-      discount = couponResult.discountAmount;
+      couponDiscount = Math.min(couponResult.discountAmount, goodsAfterOffers);
       appliedCouponCode = couponResult.code;
     }
 
+    const discount = offerDiscount + couponDiscount;
     const totalAmount = Math.max(0, subtotal + deliveryCharge - discount);
+
+    // Checkout showed a different total (an offer started/ended meanwhile) — don't charge a surprise amount
+    if (typeof input.expectedTotal === "number" && input.expectedTotal !== totalAmount)
+      return {
+        success: false,
+        priceChanged: true,
+        error: `অফার বা দাম আপডেট হয়েছে — নতুন সর্বমোট BDT ${totalAmount.toLocaleString("en-US")}। হিসাব দেখে আবার অর্ডার করুন।`,
+      };
 
     const paymentAmount =
       input.paymentMethod === "cod" ? deliveryCharge : totalAmount;
@@ -165,58 +248,66 @@ export async function placeOrder(
     }
     if (!orderNumber) return { success: false, error: "অর্ডার নম্বর তৈরি করতে ব্যর্থ" };
 
-    const order = await Order.create({
-      orderNumber,
-      user: authUser ? new mongoose.Types.ObjectId(authUser.id) : undefined,
-      customerType,
-      customer: {
-        name: input.customer.name.trim(),
-        phone: input.customer.phone.trim(),
-        email: input.customer.email?.trim() || undefined,
-        division: divisionData.name_bn,
-        district: districtData.name_bn,
-        upazila: upazilaData?.name_bn || undefined,
-        address: input.customer.address.trim(),
-      },
-      note: input.note?.trim() || undefined,
-      items: orderItems,
-      subtotal,
-      deliveryCharge,
-      discount,
-      couponCode: appliedCouponCode,
-      totalAmount,
-      paymentAmount,
-      dueAmount,
-      currency: "BDT",
-      payment: {
-        method: input.paymentMethod,
-        status: "pending",
-        amount: paymentAmount,
-        paidAmount: 0,
-        dueAmount: paymentAmount,
-        instructions:
-          input.paymentMethod === "cod"
-            ? "পণ্য ডেলিভারির সময় বাকি টাকা পরিশোধ করুন"
-            : undefined,
-      },
-      status: "pending",
-      delivery: {},
-      activities: [
-        {
-          type: "order_created",
-          title: "অর্ডার প্রদান করা হয়েছে",
-          description: `${customerType === "guest" ? "অতিথি" : "নিবন্ধিত"} গ্রাহক কর্তৃক অর্ডার দেওয়া হয়েছে`,
-          performedByRole: "customer",
-          isInternal: false,
-        },
-      ],
-    });
+    // Take stock before saving the order — all items or none; fails if someone bought the last unit meanwhile
+    const stockLines = reservations.map((r) => ({ product: r.product, quantity: r.quantity, size: r.sizeKey }));
+    const reserved = await reserveStock(stockLines);
+    if (!reserved.ok)
+      return { success: false, error: "দুঃখিত, এইমাত্র একটি পণ্যের স্টক শেষ হয়ে গেছে। কার্ট দেখে আবার চেষ্টা করুন।" };
 
-    // Decrement stock
-    for (const item of orderItems) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { stock: -item.quantity },
+    let order;
+    try {
+      order = await Order.create({
+        orderNumber,
+        user: authUser ? new mongoose.Types.ObjectId(authUser.id) : undefined,
+        customerType,
+        customer: {
+          name: input.customer.name.trim(),
+          phone: input.customer.phone.trim(),
+          email: input.customer.email?.trim() || undefined,
+          division: divisionData.name_bn,
+          district: districtData.name_bn,
+          upazila: upazilaData?.name_bn || undefined,
+          address: input.customer.address.trim(),
+        },
+        note: input.note?.trim() || undefined,
+        items: orderItems,
+        subtotal,
+        deliveryCharge,
+        discount,
+        offerDiscount,
+        couponDiscount,
+        appliedOffers,
+        couponCode: appliedCouponCode,
+        totalAmount,
+        paymentAmount,
+        dueAmount,
+        currency: "BDT",
+        payment: {
+          method: input.paymentMethod,
+          status: "pending",
+          amount: paymentAmount,
+          paidAmount: 0,
+          dueAmount: paymentAmount,
+          instructions:
+            input.paymentMethod === "cod"
+              ? "পণ্য ডেলিভারির সময় বাকি টাকা পরিশোধ করুন"
+              : undefined,
+        },
+        status: "pending",
+        delivery: {},
+        activities: [
+          {
+            type: "order_created",
+            title: "অর্ডার প্রদান করা হয়েছে",
+            description: `${customerType === "guest" ? "অতিথি" : "নিবন্ধিত"} গ্রাহক কর্তৃক অর্ডার দেওয়া হয়েছে`,
+            performedByRole: "customer",
+            isInternal: false,
+          },
+        ],
       });
+    } catch (err) {
+      await releaseStock(stockLines); // the order wasn't saved — give the stock back
+      throw err;
     }
 
     // Increment coupon usedCount

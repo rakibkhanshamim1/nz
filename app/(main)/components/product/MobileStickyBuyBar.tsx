@@ -35,6 +35,9 @@ export default function MobileStickyBuyBar({
     validateSelection,
   } = useProductSelection();
 
+  // The selected color's thumbnail (first color image), so the cart shows the color the customer picked
+  const colorImage = selectedColor?.images?.[0] ?? image;
+
   const statusText = isSoldOut
     ? "স্টকে নেই"
     : selectedSize
@@ -49,7 +52,7 @@ export default function MobileStickyBuyBar({
       productId,
       slug,
       name,
-      image,
+      image: colorImage,
       sku,
       size: selectedSize?.label,
       color: selectedColor?.name,
@@ -66,7 +69,7 @@ export default function MobileStickyBuyBar({
       productId,
       slug,
       name,
-      image,
+      image: colorImage,
       sku,
       size: selectedSize?.label,
       color: selectedColor?.name,

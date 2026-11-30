@@ -14,6 +14,8 @@ import {
   type DeliverySettings,
 } from "@/db/settings";
 import LocationDropdown, { type LocationOption } from "./LocationDropdown";
+import type { StoreEvent } from "@/db/events";
+import { amountToEventFreeDelivery, priceWithEvents } from "@/db/eventPricing";
 import {
   divisions,
   getDistrictsByDivision,
@@ -29,6 +31,8 @@ interface Prefill {
 interface Props {
   prefill: Prefill | null;
   delivery: DeliverySettings;
+  /** Live events that change prices (Buy X Get Y, discount, flash, free delivery) */
+  offerEvents: StoreEvent[];
 }
 
 function fmt(n: number) {
@@ -40,7 +44,7 @@ const INP = "inp max-sm:!text-base";
 // MOBILE: slightly tighter card padding on very small screens (<400px)
 const CARD_PAD = "p-4 min-[400px]:p-5 sm:p-7";
 
-export default function CheckoutClient({ prefill, delivery }: Props) {
+export default function CheckoutClient({ prefill, delivery, offerEvents }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isBuyNow = searchParams.get("mode") === "buynow";
@@ -131,11 +135,23 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
     : [];
 
   const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
-  // Same helper placeOrder uses, so this never disagrees with the saved order
-  const deliveryCharge = deliveryChargeFor(districtId, subtotal, delivery);
-  const discount = couponApplied?.discountAmount ?? 0;
+  // Same engine + helpers placeOrder uses on the server, so the shown total matches the saved order
+  const pricing = priceWithEvents(
+    items.map((it, i) => ({ key: String(i), slug: it.slug, unitPrice: it.unitPrice, quantity: it.quantity })),
+    offerEvents,
+  );
+  const offerDiscount = pricing.offerDiscount;
+  const goodsAfterOffers = subtotal - offerDiscount;
+  const normalDelivery = deliveryChargeFor(districtId, goodsAfterOffers, delivery);
+  const deliveryCharge = pricing.freeDelivery ? 0 : normalDelivery;
+  const couponDiscount = Math.min(couponApplied?.discountAmount ?? 0, goodsAfterOffers);
+  const discount = offerDiscount + couponDiscount;
   const total = Math.max(0, subtotal + deliveryCharge - discount);
-  const freeDeliveryGap = amountToFreeDelivery(subtotal, delivery);
+  const storeGap = amountToFreeDelivery(goodsAfterOffers, delivery);
+  const eventGap = pricing.freeDelivery ? null : amountToEventFreeDelivery(goodsAfterOffers, offerEvents);
+  // Show the smaller "add X more for free delivery" of the store setting and any free-delivery event
+  const freeDeliveryGap =
+    pricing.freeDelivery ? null : storeGap === null ? eventGap : eventGap === null ? storeGap : Math.min(storeGap, eventGap);
   const displayTotal = districtId ? fmt(total) : fmt(subtotal - discount);
 
   async function applyCoupon() {
@@ -143,7 +159,8 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
     setCouponError("");
     setCouponLoading(true);
     try {
-      const res = await validateCoupon(couponInput.trim(), subtotal);
+      // Coupon minimums count the price after event offers (same as the server)
+      const res = await validateCoupon(couponInput.trim(), goodsAfterOffers);
       if (!res.ok) {
         setCouponError(res.error);
         setCouponApplied(null);
@@ -239,10 +256,13 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
         })),
         mode: isBuyNow ? "buynow" : "cart",
         couponCode: couponApplied?.code,
+        expectedTotal: total,
       });
 
       if (!result.success) {
         setError(result.error);
+        // An offer started/ended since this page loaded — reload live offers so the new total shows
+        if (result.priceChanged) router.refresh();
         return;
       }
 
@@ -634,18 +654,20 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
                 <div
                   className="h-full bg-[var(--ink)] rounded-full transition-all"
                   style={{
-                    width: `${Math.min(100, (subtotal / delivery.freeDeliveryThreshold) * 100)}%`,
+                    width: `${Math.min(100, (goodsAfterOffers / (goodsAfterOffers + (freeDeliveryGap ?? 0) || 1)) * 100)}%`,
                   }}
                 />
               </div>
             </div>
           )}
 
-          {delivery.freeDeliveryEnabled &&
-            freeDeliveryGap === null &&
+          {(pricing.freeDelivery || (delivery.freeDeliveryEnabled && freeDeliveryGap === null)) &&
             subtotal > 0 && (
               <div className="mb-4 sm:mb-5 rounded-2xl bg-[var(--soft)] p-3.5">
                 <p className="text-sm font-semibold">ডেলিভারি ফ্রি! 🎉</p>
+                {pricing.freeDelivery && (
+                  <p className="text-xs text-[var(--mute)] mt-0.5">{pricing.freeDelivery.title}</p>
+                )}
               </div>
             )}
 
@@ -729,7 +751,7 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
                     </div>
                   </div>
                 ))
-              : items.map((item) => (
+              : items.map((item, index) => (
                   <div
                     key={`${item.productId}-${item.size}-${item.color}`}
                     className="flex gap-3"
@@ -778,9 +800,20 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
                           </button>
                         </div>
                         <div className="flex items-center gap-1 sm:gap-2 ml-auto">
-                          <span className="text-sm font-semibold">
-                            {fmt(item.unitPrice * item.quantity)}
-                          </span>
+                          {pricing.lineDiscount[String(index)] ? (
+                            <span className="text-right leading-tight">
+                              <span className="block text-sm font-semibold text-green-600">
+                                {fmt(item.unitPrice * item.quantity - pricing.lineDiscount[String(index)])}
+                              </span>
+                              <span className="block text-[11px] text-[var(--mute)] line-through">
+                                {fmt(item.unitPrice * item.quantity)}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-sm font-semibold">
+                              {fmt(item.unitPrice * item.quantity)}
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => removeItem(item)}
@@ -805,10 +838,27 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
             <div className="flex justify-between gap-4">
               <dt className="text-[var(--mute)]">ডেলিভারি</dt>
               <dd className="font-medium">
-                {districtId ? fmt(deliveryCharge) : "—"}
+                {!districtId ? (
+                  "—"
+                ) : pricing.freeDelivery && normalDelivery > 0 ? (
+                  <>
+                    <span className="line-through text-[var(--mute)] text-sm mr-1.5">{fmt(normalDelivery)}</span>
+                    <span className="text-green-600 font-semibold">ফ্রি</span>
+                  </>
+                ) : (
+                  fmt(deliveryCharge)
+                )}
               </dd>
             </div>
-            {discount > 0 && (
+            {pricing.applied.map((o) => (
+              <div key={o.eventId} className="flex justify-between gap-4 text-green-600">
+                <dt className="font-medium min-w-0">
+                  🎁 অফার <span className="text-xs font-semibold">({o.title})</span>
+                </dt>
+                <dd className="font-semibold shrink-0">−{fmt(o.amount)}</dd>
+              </div>
+            ))}
+            {couponDiscount > 0 && (
               <div className="flex justify-between gap-4 text-green-600">
                 <dt className="font-medium">
                   কুপন ছাড়{" "}
@@ -816,7 +866,7 @@ export default function CheckoutClient({ prefill, delivery }: Props) {
                     ({couponApplied?.code})
                   </span>
                 </dt>
-                <dd className="font-semibold shrink-0">−{fmt(discount)}</dd>
+                <dd className="font-semibold shrink-0">−{fmt(couponDiscount)}</dd>
               </div>
             )}
             <div className="flex items-end justify-between gap-4 pt-3 border-t border-[var(--line)]">

@@ -105,6 +105,13 @@ export default async function AdminOrderDetailPage({
               deliveryCharge={order.deliveryCharge}
               discount={order.discount}
               totalAmount={order.totalAmount}
+              breakdown={{
+                discount: order.discount,
+                offerDiscount: order.offerDiscount,
+                couponDiscount: order.couponDiscount,
+                couponCode: order.couponCode,
+                appliedOffers: (order.appliedOffers ?? []).map((a) => ({ title: a.title, type: a.type, amount: a.amount })),
+              }}
             />
 
             <OrderTimeline
